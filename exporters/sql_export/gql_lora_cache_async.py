@@ -1248,6 +1248,10 @@ class GQLLoraCache:
                                 manager_type_uuid
                                 manager_level_uuid
                                 responsibility_uuids
+                                primary_response {
+                                    uuid
+                                }
+                                is_primary
                                 validity {
                                     from
                                     to
@@ -1288,6 +1292,10 @@ class GQLLoraCache:
                                 manager_type_uuid
                                 manager_level_uuid
                                 responsibility_uuids
+                                primary_response {
+                                    uuid
+                                }
+                                is_primary
                                 validity {
                                     from
                                     to
@@ -1322,6 +1330,12 @@ class GQLLoraCache:
                 return {}
             if not self.full_history:
                 obj = align_current(obj)
+
+            for manager in obj["obj"]:
+                if manager is None:
+                    continue
+                primary = manager.pop("primary_response")
+                manager["manager_primary"] = primary["uuid"] if primary else None
 
             obj = convert_dict(obj, replace_dict=dictionary)
             insert_obj(obj, res)
