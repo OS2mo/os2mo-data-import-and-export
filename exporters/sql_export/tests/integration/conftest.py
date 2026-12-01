@@ -574,6 +574,21 @@ async def responsibility_facet(
 
 
 @pytest.fixture
+async def primary_type_facet(
+    create_facet: Callable[[dict[str, Any]], Awaitable[str]],
+) -> UUID:
+    return UUID(
+        await create_facet(
+            {
+                "user_key": "primary_type",
+                "published": "Publiceret",
+                "validity": VALIDITY,
+            }
+        )
+    )
+
+
+@pytest.fixture
 def create_manager(
     graphql_client: GraphQLClient,
 ) -> Callable[[dict[str, Any]], Awaitable[str]]:

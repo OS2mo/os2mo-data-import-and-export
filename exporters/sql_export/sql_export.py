@@ -673,6 +673,11 @@ class SqlExport:
     def _generate_sql_managers(
         self, uuid, manager_info, model: Type[_T_Leder]
     ) -> _T_Leder:
+        primary_uuid = manager_info.get("manager_primary")
+        primary_title = (
+            self.lc.classes[primary_uuid]["title"] if primary_uuid is not None else ""
+        )
+
         return model(
             uuid=str(uuid),
             bruger_uuid=manager_info["user"],
@@ -681,6 +686,9 @@ class SqlExport:
             ledertype_uuid=manager_info["manager_type"],
             niveautype_titel=self.lc.classes[manager_info["manager_level"]]["title"],
             ledertype_titel=self.lc.classes[manager_info["manager_type"]]["title"],
+            primærtype_uuid=primary_uuid,
+            primærtype_titel=primary_title,
+            primær_boolean=manager_info["is_primary"],
             startdato=manager_info["from_date"],
             slutdato=manager_info["to_date"],
         )

@@ -274,6 +274,9 @@ class BaseLeder(Compare):
     ledertype_titel = Column(String(250), nullable=False)
     niveautype_uuid = Column(String(36))  # , ForeignKey('klasser.uuid'))
     niveautype_titel = Column(String(250), nullable=False)
+    primærtype_uuid = Column(String(36))  # , ForeignKey("klasser.uuid"))
+    primærtype_titel = Column(String(250))
+    primær_boolean = Column(Boolean, nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
 

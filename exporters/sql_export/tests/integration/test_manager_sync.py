@@ -25,6 +25,7 @@ async def test_manager_sync(
     manager_type_facet: UUID,
     manager_level_facet: UUID,
     responsibility_facet: UUID,
+    primary_type_facet: UUID,
     create_class: Callable[[dict[str, Any]], Awaitable[str]],
     create_person: Callable[[dict[str, Any]], Awaitable[str]],
     create_org_unit: Callable[[dict[str, Any]], Awaitable[str]],
@@ -54,6 +55,16 @@ async def test_manager_sync(
             "user_key": "resp1",
             "name": "Responsibility 1",
             "facet_uuid": str(responsibility_facet),
+            "published": "Publiceret",
+            "validity": VALIDITY,
+        }
+    )
+    primary_uuid = await create_class(
+        {
+            "user_key": "primary",
+            "name": "Primary",
+            "scope": "3000",
+            "facet_uuid": str(primary_type_facet),
             "published": "Publiceret",
             "validity": VALIDITY,
         }
@@ -102,6 +113,7 @@ async def test_manager_sync(
             "manager_type": manager_type_uuid,
             "manager_level": manager_level_uuid,
             "responsibility": [responsibility_uuid],
+            "primary": primary_uuid,
             "validity": VALIDITY,
         }
     )
@@ -117,6 +129,9 @@ async def test_manager_sync(
         "ledertype_titel": "Leader",
         "niveautype_uuid": manager_level_uuid,
         "niveautype_titel": "Level 1",
+        "primærtype_uuid": primary_uuid,
+        "primærtype_titel": "Primary",
+        "primær_boolean": True,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
     }
