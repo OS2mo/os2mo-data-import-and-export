@@ -688,7 +688,7 @@ class SqlExport:
             ledertype_titel=self.lc.classes[manager_info["manager_type"]]["title"],
             primærtype_uuid=primary_uuid,
             primærtype_titel=primary_title,
-            primær_boolean=manager_info.get("is_primary"),
+            primær_boolean=manager_info["is_primary"],
             startdato=manager_info["from_date"],
             slutdato=manager_info["to_date"],
         )
