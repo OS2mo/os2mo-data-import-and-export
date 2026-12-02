@@ -20,6 +20,7 @@ from sql_export.main import create_app
 
 GRAPHQL_VERSION = 30
 LAST_DAY = "2300-01-01"
+START_DATETIME = datetime(2020, 1, 1, 0, 0, tzinfo=TIMEZONE)
 END_DATETIME = datetime(2300, 1, 2, 0, 0, tzinfo=TIMEZONE)
 VALIDITY = {
     "from": "2020-01-01",

@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from sql_export.sql_table_defs import Leder
 from sql_export.sql_table_defs import LederAnsvar
 
+from .conftest import END_DATETIME
 from .conftest import LAST_DAY
+from .conftest import START_DATETIME
 from .conftest import VALIDITY
 from .conftest import sql_to_dict
 
@@ -134,6 +136,8 @@ async def test_manager_sync(
         "primær_boolean": True,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }
 
     responsibility = one(actual_state_db_session.query(LederAnsvar).all())
@@ -143,4 +147,6 @@ async def test_manager_sync(
         "lederansvar_titel": "Responsibility 1",
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }

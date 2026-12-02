@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from sql_export.sql_table_defs import ItForbindelse
 from sql_export.sql_table_defs import ItForbindelseEngagement
 
+from .conftest import END_DATETIME
 from .conftest import LAST_DAY
+from .conftest import START_DATETIME
 from .conftest import VALIDITY
 from .conftest import sql_to_dict
 
@@ -62,6 +64,8 @@ async def test_it_connection_sync(
         "primær_boolean": None,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }
 
 
@@ -111,6 +115,8 @@ async def test_it_connection_external_id_sync(
         "primær_boolean": None,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }
 
 
@@ -234,6 +240,8 @@ async def test_it_connection_engagement_sync(
         "primær_boolean": None,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }
 
     engagement_links = actual_state_db_session.query(ItForbindelseEngagement).all()
@@ -247,10 +255,14 @@ async def test_it_connection_engagement_sync(
         "engagement_uuid": engagement_uuid_1,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }
     assert links_by_engagement[engagement_uuid_2] == {
         "it_forbindelse_uuid": it_connection_uuid,
         "engagement_uuid": engagement_uuid_2,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }
