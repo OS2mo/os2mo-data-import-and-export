@@ -393,6 +393,8 @@ class SqlExport:
             primærtype_uuid=engagement_info["primary_type"],
             startdato=engagement_info["from_date"],
             slutdato=engagement_info["to_date"],
+            start=_parse_datetime(engagement_info["validity"]["from"]),
+            slut=_parse_datetime(engagement_info["validity"]["to"]),
             **engagement_info["extensions"],
         )
 
@@ -438,6 +440,8 @@ class SqlExport:
             synlighed_titel=visibility_text,
             startdato=address_info["from_date"],
             slutdato=address_info["to_date"],
+            start=_parse_datetime(address_info["validity"]["from"]),
+            slut=_parse_datetime(address_info["validity"]["to"]),
         )
 
     def _add_addresses(self) -> None:
@@ -496,6 +500,8 @@ class SqlExport:
             tilknytningstype_titel=association_type_class["title"],
             startdato=association_info["from_date"],
             slutdato=association_info["to_date"],
+            start=_parse_datetime(association_info["validity"]["from"]),
+            slut=_parse_datetime(association_info["validity"]["to"]),
             it_forbindelse_uuid=association_info["it_user"],
             stillingsbetegnelse_uuid=job_function_uuid,
             stillingsbetegnelse_titel=job_function_class["title"],
@@ -528,6 +534,8 @@ class SqlExport:
             engagement_uuid=leave_info["engagement"],
             startdato=leave_info["from_date"],
             slutdato=leave_info["to_date"],
+            start=_parse_datetime(leave_info["validity"]["from"]),
+            slut=_parse_datetime(leave_info["validity"]["to"]),
         )
 
     def _add_leaves(self) -> None:
@@ -570,6 +578,8 @@ class SqlExport:
             eksternt_id=it_connection_info.get("external_id"),
             startdato=it_connection_info["from_date"],
             slutdato=it_connection_info["to_date"],
+            start=_parse_datetime(it_connection_info["validity"]["from"]),
+            slut=_parse_datetime(it_connection_info["validity"]["to"]),
             primær_boolean=it_connection_info.get("primary_boolean"),
         )
 
@@ -585,6 +595,8 @@ class SqlExport:
             engagement_uuid=str(engagement_uuid),
             startdato=it_connection_info["from_date"],
             slutdato=it_connection_info["to_date"],
+            start=_parse_datetime(it_connection_info["validity"]["from"]),
+            slut=_parse_datetime(it_connection_info["validity"]["to"]),
         )
 
     def _add_it_users(self):
@@ -629,6 +641,8 @@ class SqlExport:
             kle_nummer_titel=kle_number_class["title"],
             startdato=kle_info["from_date"],
             slutdato=kle_info["to_date"],
+            start=_parse_datetime(kle_info["validity"]["from"]),
+            slut=_parse_datetime(kle_info["validity"]["to"]),
         )
 
     def _add_kles(self) -> None:
@@ -667,6 +681,8 @@ class SqlExport:
             enhed2_uuid=related_info["unit2_uuid"],
             startdato=related_info["from_date"],
             slutdato=related_info["to_date"],
+            start=_parse_datetime(related_info["validity"]["from"]),
+            slut=_parse_datetime(related_info["validity"]["to"]),
         )
 
     def _add_related(self) -> None:
@@ -702,6 +718,8 @@ class SqlExport:
             primær_boolean=manager_info["is_primary"],
             startdato=manager_info["from_date"],
             slutdato=manager_info["to_date"],
+            start=_parse_datetime(manager_info["validity"]["from"]),
+            slut=_parse_datetime(manager_info["validity"]["to"]),
         )
 
     def _generate_sql_manager_responsibility(
@@ -713,6 +731,8 @@ class SqlExport:
             lederansvar_titel=self.lc.classes[uuid]["title"],
             startdato=manager_info["from_date"],
             slutdato=manager_info["to_date"],
+            start=_parse_datetime(manager_info["validity"]["from"]),
+            slut=_parse_datetime(manager_info["validity"]["to"]),
         )
 
     def _add_managers(self) -> None:
