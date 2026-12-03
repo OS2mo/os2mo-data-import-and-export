@@ -8,11 +8,13 @@ from operator import itemgetter
 from typing import Dict
 from typing import Iterable
 from typing import List
+from typing import NotRequired
 from typing import Optional
 from typing import Tuple
+from typing import TypedDict
 
 import xmltodict
-from deepdiff import DeepDiff
+from deepdiff import DeepDiff  # type: ignore
 from fastramqpi.ra_utils.load_settings import load_settings
 from fastramqpi.ra_utils.tqdm_wrapper import tqdm
 from more_itertools import first
@@ -25,6 +27,12 @@ SETTINGS = load_settings()
 START_DATE = datetime.datetime(2019, 1, 1, 0, 0)
 
 logger = logging.getLogger("opusHelper")
+
+OpusCpr = TypedDict("OpusCpr", {"#text": str})
+
+OpusObject = TypedDict("OpusObject", {"@id": int, "cpr": NotRequired[OpusCpr | str]})
+"""Loosely models the data returned by OPUS, which is parsed from XML. This does
+not include fields we never access."""
 
 
 def read_available_dumps() -> Dict[datetime.datetime, str]:
@@ -105,7 +113,7 @@ def parse_phone(phone_number):
 
 
 @lru_cache(maxsize=None)
-def generate_uuid(value):
+def generate_uuid(value) -> uuid.UUID:
     """
     Generate a predictable uuid based on org name and a unique value.
     """
@@ -120,19 +128,21 @@ def generate_uuid(value):
     return value_uuid
 
 
-def gen_unit_uuid(unit):
+def gen_unit_uuid(unit: OpusObject) -> str:
     """generate uuids for given units."""
     return str(generate_uuid(unit["@id"]))
 
 
-def parser(target_file: str, opus_id: Optional[int] = None) -> Tuple[List, List]:
+def parser(
+    target_file: str, opus_id: Optional[int] = None
+) -> tuple[list[OpusObject], list[OpusObject]]:
     """Read an opus file and return units and employees"""
     text_input = get_opus_filereader().read_file(target_file)
 
     data = xmltodict.parse(text_input)
     data = data["kmd"]
-    units = data.get("orgUnit", [])
-    employees = data.get("employee", [])
+    units: list[OpusObject] = data.get("orgUnit", [])
+    employees: list[OpusObject] = data.get("employee", [])
     if opus_id is not None:
         employees = list(filter(lambda x: int(x["@id"]) == opus_id, employees))
         units = list(filter(lambda x: int(x["@id"]) == opus_id, units))
@@ -140,8 +150,10 @@ def parser(target_file: str, opus_id: Optional[int] = None) -> Tuple[List, List]
 
 
 def find_changes(
-    before: List[Dict], after: List[Dict], disable_tqdm: bool = True
-) -> List[Dict]:
+    before: list[OpusObject],
+    after: list[OpusObject],
+    disable_tqdm: bool = True,
+) -> list[OpusObject]:
     """Filter a list of dictionaries based on differences to another list of dictionaries
     Used to find changes to org_units and employees in opus files.
     Any registration in lastChanged is ignored here.
@@ -164,7 +176,7 @@ def find_changes(
     old_map = dict(zip(old_ids, before))
     changed_obj = []
 
-    def find_changed(obj: Dict) -> bool:
+    def find_changed(obj: OpusObject) -> bool:
         # New object
         if obj["@id"] not in old_ids:
             return True
@@ -186,13 +198,13 @@ def find_changes(
         # Unchanged object
         return False
 
-    after = tqdm(after, desc="Finding changes", disable=disable_tqdm)
+    after = tqdm(after, desc="Finding changes", disable=disable_tqdm)  # type: ignore
     changed_obj = list(filter(find_changed, after))
 
     return changed_obj
 
 
-def find_missing(before: List[Dict], after: List[Dict]) -> List[Dict]:
+def find_missing(before: list[OpusObject], after: list[OpusObject]) -> list[OpusObject]:
     """Check if an element is missing. This happens when an object is cancled in Opus.
 
     >>> a = [{"@id":1}, {"@id":2}, {"@id":3}]
@@ -210,15 +222,22 @@ def find_missing(before: List[Dict], after: List[Dict]) -> List[Dict]:
     return list(missing_elements)
 
 
+class FileDiff(TypedDict):
+    units: list[OpusObject]
+    employees: list[OpusObject]
+    cancelled_units: list[OpusObject]
+    cancelled_employees: list[OpusObject]
+
+
 def file_diff(
     file1: Optional[str],
     file2: str,
     disable_tqdm: bool = True,
     opus_id: Optional[int] = None,
-):
+) -> FileDiff:
     """Compares two files and returns all units and employees that have been changed."""
-    units1: List[Dict] = []
-    employees1: List[Dict] = []
+    units1: list[OpusObject] = []
+    employees1: list[OpusObject] = []
     if file1:
         units1, employees1 = parser(file1, opus_id=opus_id)
     units2, employees2 = parser(file2, opus_id=opus_id)
@@ -335,7 +354,7 @@ def filter_employees(employees: Iterable[Dict], all_filtered_ids: set):
     return filter(lambda empl: empl.get("orgUnit") not in all_filtered_ids, employees)
 
 
-def split_employees_leaves(employees: List[Dict]) -> Tuple[Iterable, Iterable]:
+def split_employees_leaves(employees: List[OpusObject]) -> Tuple[Iterable, Iterable]:
     """Split list of employees into two iterables, with either active employees or terminated employees
 
     >>> e = [{'@action': "test"}, {'@action': "leave"}]
@@ -350,10 +369,10 @@ def split_employees_leaves(employees: List[Dict]) -> Tuple[Iterable, Iterable]:
     return partition(lambda empl: empl.get("@action") == "leave", employees)
 
 
-def read_cpr(employee: dict) -> str:
+def read_cpr(employee: OpusObject) -> str:
     cpr = employee.get("cpr")
     if isinstance(cpr, dict):
-        cpr = employee["cpr"]["#text"]
+        cpr = employee["cpr"]["#text"]  # type: ignore
     elif isinstance(cpr, str):
         assert isinstance(int(cpr), int)
     else:
@@ -361,7 +380,7 @@ def read_cpr(employee: dict) -> str:
     return cpr
 
 
-def find_all_filtered_units(inputfile, filter_ids) -> list[dict]:
+def find_all_filtered_units(inputfile, filter_ids) -> list[OpusObject]:
     file_diffs = file_diff(None, inputfile)
     all_units = file_diffs["units"]
     all_units.extend(file_diffs["cancelled_units"])
@@ -375,7 +394,9 @@ def read_and_transform_data(
     filter_ids: List[str],
     disable_tqdm=False,
     opus_id: Optional[int] = None,
-) -> tuple[list[dict], list[dict], list[dict], list[dict], list[dict]]:
+) -> tuple[
+    list[OpusObject], list[OpusObject], list[dict], list[dict], list[OpusObject]
+]:
     """Gets the diff of two files and transforms the data based on filter_ids
     Returns the active units, filtered units, active employees which are not in a filtered unit,
     terminated employees and canceled employees

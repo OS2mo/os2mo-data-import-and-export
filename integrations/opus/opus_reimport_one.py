@@ -2,11 +2,14 @@ import click
 from fastramqpi.ra_utils.load_settings import load_setting
 from more_itertools import first
 from more_itertools import only
+
+# TODO: here
 from os2mo_helpers.mora_helpers import MoraHelper
 
 from integrations.ad_integration import ad_reader
 from integrations.opus import opus_helpers
 from integrations.opus.clear_and_import_opus import import_opus
+from integrations.opus.mora_helper_shim import User
 from integrations.opus.opus_file_reader import get_opus_filereader
 from tools.data_fixers.remove_from_lora import delete_object_and_orgfuncs
 
@@ -27,7 +30,7 @@ def find_type(opus_id, full_history):
         elif employees:
             return "bruger", only(employees)
 
-    terminated_employees = list(terminated_employees)
+    terminated_employees = list(terminated_employees)  # type: ignore
     if terminated_employees:
         msg = "Employee was terminated, try --full-history"
     else:
@@ -43,27 +46,29 @@ def find_type(opus_id, full_history):
 @click.option("--opus-id", type=int, required=True)
 @click.option("--use-ad", is_flag=True, help="Read from AD")
 @click.option("--dry-run", is_flag=True)
-def cli(mox_base, mora_base, delete, full_history, opus_id, use_ad, dry_run):
+def cli(mox_base, mora_base, delete, full_history, opus_id, use_ad, dry_run) -> None:
     """Reimport object from opus with given opus-ID to MO
     Optionally deletes the object and all related orgfuncs directly from Lora.
     Defaults to reading latest file only, but supports reading full history
     """
+    # TODO: here
     helper = MoraHelper(hostname=mora_base)
     object_type, obj = find_type(opus_id, full_history)
     if object_type == "bruger":
-        cpr = opus_helpers.read_cpr(obj)
-        user = helper.read_user(user_cpr=cpr)
+        cpr = opus_helpers.read_cpr(obj)  # type: ignore
+        # TODO: here
+        user: User | None = helper.read_user(user_cpr=cpr)
         uuid = user["uuid"] if user else None
     else:
-        uuid = opus_helpers.generate_uuid(obj["@id"])
+        uuid = opus_helpers.generate_uuid(obj["@id"])  # type: ignore
 
     if delete and uuid and not dry_run:
-        delete_object_and_orgfuncs(uuid, mox_base, object_type)
+        delete_object_and_orgfuncs(uuid, mox_base, object_type)  # type: ignore
     click.echo(
         f"{'Delete and reimport' if delete else 'Reimport'} '{object_type}' with {uuid=}"
     )
     AD = ad_reader.ADParameterReader() if use_ad else None
-    import_opus(
+    import_opus(  # type: ignore
         ad_reader=AD,
         import_all=full_history,
         import_last=not full_history,
