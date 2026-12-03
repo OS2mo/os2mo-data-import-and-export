@@ -54,6 +54,9 @@ workflow:
     - <<: *if-merge-request
 
 include:
+  - project: rammearkitektur/os2mo
+    file:
+    - gitlab-ci-templates/integration-test-meta.v1.yml
   - project: 'labs/salt-automation'
     file:
       - gitlab-ci-templates/common/no-interrupt.v1.yml
@@ -144,7 +147,7 @@ Test OPUS importers:
   extends: .test-python
   script:
     - cp settings/kommune-andeby.json settings/settings.json
-    - python -m pytest -v integrations/opus/tests
+    - python -m pytest -v integrations/opus/tests -m "not integration_test_no_fastramqpi"
 
 Test OPUS Helpers:
   extends: .test-python
@@ -186,6 +189,18 @@ Test viborg_eksterne:
 #  extends: .test-python
 #  script:
 #    - pytest -vv reports/tests/test_reports_on_new_and_ended_engagements.py
+
+
+Integration-test OPUS:
+  extends: .integration-test:mo
+  needs: ["Build TestImage"]
+  parallel: 1
+  rules:
+    - <<: *if-merge-request
+  script:
+    - cp settings/kommune-andeby.json settings/settings.json
+    - python -m pytest -v integrations/opus/tests
+
 
 # Release stage
 ###############
