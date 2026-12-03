@@ -202,7 +202,7 @@ Integration-test OPUS:
     PYTEST_ADDOPTS: "-m 'integration_test_no_fastramqpi'"
   script:
     - cp settings/kommune-andeby.json settings/settings.json
-    - python -m pytest -v integrations/opus/tests
+    - python -m pytest -v integrations/opus/tests/integration
 
 
 # Release stage

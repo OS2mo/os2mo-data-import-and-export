@@ -142,5 +142,10 @@
     "integrations.os2opgavefordeler.url": "",
     "integrations.os2opgavefordeler.token": "",
 
-    "integrations.kle_xlsx.file_path": ""
+    "integrations.kle_xlsx.file_path": "",
+
+    "client_id": "dipex",
+    "client_secret": "603f1c82-d012-4d04-9382-dbe659c533fb",
+    "auth_server": "http://localhost:5000/auth",
+    "auth_realm": "mo"
 }

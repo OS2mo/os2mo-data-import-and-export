@@ -5,8 +5,11 @@ from typing import NotRequired
 from typing import TypedDict
 from uuid import UUID
 
+import structlog
 from os2mo_helpers.mora_helpers import MoraHelper
 from requests import Response
+
+logger = structlog.stdlib.get_logger()
 
 Validity = TypedDict("Validity", {"from": str, "to": str | None})
 
@@ -210,15 +213,30 @@ class TerminateDetailPayload(TypedDict):
 class MoraHelperShim:
     _helper: MoraHelper
 
-    def __init__(self, hostname: str, use_cache: bool = True):
-        self._helper = MoraHelper(hostname=hostname, use_cache=use_cache)
+    def __init__(
+        self,
+        hostname: str,
+        use_cache: bool = True,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        auth_server: str | None = None,
+        auth_realm: str | None = None,
+    ):
+        self._helper = MoraHelper(
+            hostname=hostname,
+            use_cache=use_cache,
+            client_id=client_id,
+            client_secret=client_secret,
+            auth_server=auth_server,
+            auth_realm=auth_realm,
+        )
 
     # e/{}/details/address
     # e/{}/details/manager?at=
     def _mo_lookup(self, uuid: str, url: str) -> list[Address] | list[ManagerFunction]:
         return self._helper._mo_lookup(uuid, url)
 
-    # details/create
+    # details/create <---
     # details/edit
     # ou/create
     # e/create
