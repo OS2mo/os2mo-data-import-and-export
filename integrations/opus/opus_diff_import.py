@@ -6,9 +6,13 @@ from datetime import datetime
 from datetime import timedelta
 from operator import itemgetter
 from pathlib import Path
+from typing import Any
 from typing import Dict
+from typing import Iterable
+from typing import Iterator
 from typing import List
 from typing import Optional
+from typing import cast
 from uuid import UUID
 
 import requests
@@ -18,6 +22,8 @@ from fastramqpi.raclients.graph.client import GraphQLClient
 from gql import gql
 from more_itertools import one
 from more_itertools import only
+
+# TODO: here
 from os2mo_helpers.mora_helpers import MoraHelper
 from requests import Session
 
@@ -26,8 +32,27 @@ from integrations import dawa_helper
 from integrations.ad_integration import ad_reader
 from integrations.opus import opus_helpers
 from integrations.opus import payloads
+from integrations.opus.mora_helper_shim import Address
+from integrations.opus.mora_helper_shim import CondensedAddress
+from integrations.opus.mora_helper_shim import CreateAddressPayload
+from integrations.opus.mora_helper_shim import CreateItUserPayload
+from integrations.opus.mora_helper_shim import CreateOrgUnitPayload
+from integrations.opus.mora_helper_shim import EditAddressPayload
+from integrations.opus.mora_helper_shim import EditEngagementPayloadData
+from integrations.opus.mora_helper_shim import EditItUserPayload
+from integrations.opus.mora_helper_shim import EditOrgUnitPayload
+from integrations.opus.mora_helper_shim import Engagement
+from integrations.opus.mora_helper_shim import ItSystem
+from integrations.opus.mora_helper_shim import ManagerFunction
+from integrations.opus.mora_helper_shim import MoObject
+from integrations.opus.mora_helper_shim import MoraHelperShim as MoraHelper
+from integrations.opus.mora_helper_shim import ReformattedAddress
+from integrations.opus.mora_helper_shim import User
+from integrations.opus.mora_helper_shim import UuidObject
+from integrations.opus.mora_helper_shim import Validity
 from integrations.opus.opus_exceptions import RunDBInitException
 from integrations.opus.opus_exceptions import UnknownOpusUnit
+from integrations.opus.opus_helpers import OpusObject
 
 logger = logging.getLogger("opusDiff")
 
@@ -153,6 +178,7 @@ class MOPostDryRun:
 
 class OpusDiffImport(object):
     dar_cache: dict[tuple[str, str], str | None] = {}
+    org_uuid: str
 
     def __init__(
         self,
@@ -160,7 +186,7 @@ class OpusDiffImport(object):
         ad_reader,
         filter_ids={},
         dry_run: bool = False,
-    ):
+    ) -> None:
         logger.info("Opus diff importer __init__ started")
         self.xml_date = xml_date
         self.ad_reader = ad_reader
@@ -172,13 +198,17 @@ class OpusDiffImport(object):
         self.dry_run = dry_run
 
         self.session = Session()
+
+        # TODO: here
         self.helper = self._get_mora_helper(
             hostname=self.settings["mora.base"], use_cache=False
         )
         self.gql_client = self._setup_gql_client()
         if dry_run:
-            self.helper._mo_post = MOPostDryRun
+            # TODO: here
+            self.helper._mo_post = MOPostDryRun  # type: ignore
         try:
+            # TODO: here
             self.org_uuid = self.helper.read_organisation()
         except KeyError:
             msg = "No root organisation in MO"
@@ -190,7 +220,8 @@ class OpusDiffImport(object):
             print(e)
             exit()
 
-        it_systems = self.helper.read_it_systems()
+        # TODO: here
+        it_systems: list[ItSystem] = self.helper.read_it_systems()
         self.it_systems = dict(map(itemgetter("name", "uuid"), it_systems))
 
         logger.info("__init__ done, now ready for import")
@@ -208,14 +239,31 @@ class OpusDiffImport(object):
             sync=True,
         )
 
-    def ensure_class_in_facet(self, *args, **kwargs):
+    def ensure_class_in_facet(
+        self,
+        facet: str,
+        bvn: str,
+        *args,
+        scope: str | None = "TEXT",
+        title: str | None = None,
+        **kwargs,
+    ) -> UUID:
         """Helper function to call ensure_class_in_facet from morahelpers with owner"""
+        # TODO: here
         return self.helper.ensure_class_in_facet(
-            *args, owner=opus_helpers.find_opus_root_unit_uuid(), **kwargs
+            facet,
+            bvn,
+            *args,
+            scope=scope,
+            title=title,
+            owner=opus_helpers.find_opus_root_unit_uuid(),
+            **kwargs,
         )
 
-    def _find_classes(self, facet):
-        class_types = self.helper.read_classes_in_facet(facet)
+    def _find_classes(self, facet) -> tuple[dict[str, str], str]:
+        class_types: tuple[list[MoObject], str] = self.helper.read_classes_in_facet(
+            facet
+        )
         types_dict = {}
         facet = class_types[1]
         for class_type in class_types[0]:
@@ -223,6 +271,7 @@ class OpusDiffImport(object):
         return types_dict, facet
 
     def _get_mora_helper(self, hostname="localhost:5000", use_cache=False):
+        # TODO: here
         return MoraHelper(hostname=self.settings["mora.base"], use_cache=False)
 
     async def find_address(self, address_string: str, zip_code: str) -> str | None:
@@ -261,7 +310,7 @@ class OpusDiffImport(object):
         except ValueError:
             return None
 
-    def validity(self, employee, edit=False):
+    def validity(self, employee, edit=False) -> Validity:
         """
         Calculates a validity object from en employee object.
         :param employee: An Opus employee object.
@@ -278,16 +327,21 @@ class OpusDiffImport(object):
         from_date = employee["entryDate"]
         if (from_date is None) or edit:
             from_date = self.xml_date.strftime("%Y-%m-%d")
-        validity = {"from": from_date, "to": to_date}
+        validity: Validity = {"from": from_date, "to": to_date}
         return validity
 
-    def _condense_employee_mo_addresses(self, mo_uuid):
+    def _condense_employee_mo_addresses(self, mo_uuid) -> dict[str, CondensedAddress]:
         """
         Read all addresses from MO an return as a simple dict
         """
         # Unfortunately, mora-helper currently does not read all addresses
-        user_addresses = self.helper._mo_lookup(mo_uuid, "e/{}/details/address")
-        address_dict = {}  # Condensate of all MO addresses for the employee
+        # TODO: here
+        user_addresses = cast(
+            list[Address], self.helper._mo_lookup(mo_uuid, "e/{}/details/address")
+        )
+        address_dict: dict[
+            str, CondensedAddress
+        ] = {}  # Condensate of all MO addresses for the employee
         if not isinstance(user_addresses, list):
             # In case the request to mo fails we assume no addresses in MO.
             # This has happend when the something in lora has been deleted.
@@ -336,11 +390,14 @@ class OpusDiffImport(object):
                     logger.warning("Could not find address in DAR")
         return opus_addresses
 
-    def _perform_address_update(self, args, current):
+    def _perform_address_update(self, args, current: CondensedAddress | None) -> None:
         addr_type = args["address_type"]["uuid"]
         if current is None:  # Create address
-            payload = payloads.create_address(**args)
+            payload: CreateAddressPayload | EditAddressPayload = (
+                payloads.create_address(**args)
+            )
             logger.debug("Create {} address payload: {}".format(addr_type, payload))
+            # TODO: here
             response = self.helper._mo_post("details/create", payload)
             assert response.status_code == 201
         elif (args.get("value") == current.get("value")) and (
@@ -350,6 +407,7 @@ class OpusDiffImport(object):
         else:  # Edit address
             payload = payloads.edit_address(args, current["uuid"])
             logger.debug("Edit address {}, payload: {}".format(addr_type, payload))
+            # TODO: here
             response = self.helper._mo_post("details/edit", payload)
             response.raise_for_status()
 
@@ -387,13 +445,15 @@ class OpusDiffImport(object):
                 address_args["visibility"] = {"uuid": str(visibility)}
             self._perform_address_update(address_args, current)
 
-    async def _update_unit_addresses(self, unit):
+    async def _update_unit_addresses(self, unit) -> None:
         calculated_uuid = opus_helpers.generate_uuid(unit["@id"])
-        unit_addresses = self.helper.read_ou_address(
-            calculated_uuid, scope=None, return_all=True
+        unit_addresses: list[ReformattedAddress] = self.helper.read_ou_address(
+            calculated_uuid,
+            scope=None,  # type: ignore
+            return_all=True,
         )
 
-        address_dict = {}
+        address_dict: dict[str, Any | None] = {}
         for address in unit_addresses:
             if address_dict.get(address["type"]) is not None:
                 # More than one of this type exist in MO, this is not allowed.
@@ -435,15 +495,17 @@ class OpusDiffImport(object):
             }
             self._perform_address_update(args, current)
 
-    async def update_unit(self, unit):
+    async def update_unit(self, unit) -> None:
         calculated_uuid = opus_helpers.generate_uuid(unit["@id"])
         parent_name = unit["parentOrgUnit"]
-        parent_uuid = (
+        parent_uuid: str | UUID = (
             opus_helpers.generate_uuid(parent_name)
             if parent_name
+            # TODO: here
             else self.helper.read_organisation()
         )
-        mo_unit = self.helper.read_ou(calculated_uuid)
+        # TODO: here
+        mo_unit: MoObject = self.helper.read_ou(calculated_uuid)  # type: ignore
 
         # Default to "Enhed" as unittype
         org_type_title = unit.get("orgTypeTxt", "Enhed")
@@ -465,8 +527,11 @@ class OpusDiffImport(object):
 
         if mo_unit.get("uuid"):  # Edit
             unit_args["from_date"] = self.xml_date.strftime("%Y-%m-%d")
-            payload = payloads.edit_org_unit(**unit_args)
+            payload: EditOrgUnitPayload | CreateOrgUnitPayload = payloads.edit_org_unit(
+                **unit_args
+            )
             logger.info("Edit unit: {}".format(payload))
+            # TODO: here
             response = self.helper._mo_post("details/edit", payload)
             if response.status_code == 400:
                 assert response.text.find("raise to a new registration") > 0
@@ -475,6 +540,7 @@ class OpusDiffImport(object):
         else:  # Create
             payload = payloads.create_org_unit(**unit_args)
             logger.debug("Create department payload: {}".format(payload))
+            # TODO: here
             response = self.helper._mo_post("ou/create", payload)
             response.raise_for_status()
             logger.info("Created unit {}".format(unit["@id"]))
@@ -492,7 +558,7 @@ class OpusDiffImport(object):
         engagement_type_uuid = self.ensure_class_in_facet("engagement_type", contract)
         return str(job_function_uuid), str(engagement_type_uuid)
 
-    def update_engagement(self, mo_engagement, opus_employee):
+    def update_engagement(self, mo_engagement, opus_employee) -> bool:
         """
         Update a MO engagement according to opus employee object.
         It often happens that the change that provoked lastChanged to
@@ -510,15 +576,16 @@ class OpusDiffImport(object):
         # If the start date is the same in opus and MO we use an edit operation with a start date of current date.
         # If not we use the start date from opus. This allows setting the start date earlier than it was before in MO.
         edit = mo_start_date == opus_start_date
-        validity = self.validity(opus_employee, edit=edit)
-        data = {
+        validity: Validity = self.validity(opus_employee, edit=edit)
+        data: EditEngagementPayloadData = {
             "engagement_type": {"uuid": eng_type},
             "job_function": {"uuid": job_function},
             "org_unit": {"uuid": str(unit_uuid)},
             "validity": validity,
         }
 
-        engagement_unit = self.helper.read_ou(unit_uuid)
+        # TODO: here
+        engagement_unit: MoObject = self.helper.read_ou(unit_uuid)  # type: ignore
         if "error" in engagement_unit:
             msg = "The wanted unit does not exit: {}"
             logger.error(msg.format(unit_uuid))
@@ -549,6 +616,7 @@ class OpusDiffImport(object):
         if something_new:
             payload = payloads.edit_engagement(data, mo_engagement["uuid"])
             logger.debug("Update engagement payload: {}".format(payload))
+            # TODO: here
             response = self.helper._mo_post("details/edit", payload)
             self._assert(response)
 
@@ -576,7 +644,8 @@ class OpusDiffImport(object):
         job_function, eng_type = self._job_and_engagement_type(opus_employee)
         unit_uuid = opus_helpers.generate_uuid(opus_employee["orgUnit"])
 
-        engagement_unit = self.helper.read_ou(unit_uuid)
+        # TODO: here
+        engagement_unit: MoObject = self.helper.read_ou(unit_uuid)  # type: ignore
         if "error" in engagement_unit:
             msg = "The wanted unit does not exit: {}"
             logger.error(msg.format(opus_employee["orgUnit"]))
@@ -599,6 +668,7 @@ class OpusDiffImport(object):
         payload = payloads.create_user(employee, self.org_uuid, uuid)
 
         logger.info("Create user payload: {}".format(payload))
+        # TODO: here
         r = self.helper._mo_post("e/create", payload)
         r.raise_for_status()
         return_uuid = r.json()
@@ -610,10 +680,11 @@ class OpusDiffImport(object):
 
         return return_uuid
 
-    def connect_it_system(self, username, it_system, employee, person_uuid):
+    def connect_it_system(self, username, it_system, employee, person_uuid) -> None:
         it_system_uuid = self.it_systems[it_system]
         try:
-            current = self.helper.get_e_itsystems(
+            # TODO: here
+            current_systems: list[MoObject] = self.helper.get_e_itsystems(
                 person_uuid, it_system_uuid=it_system_uuid
             )
         except TypeError as e:
@@ -625,7 +696,7 @@ class OpusDiffImport(object):
             raise (e)
 
         try:
-            current = only(current, default={})
+            current: MoObject | None = only(current_systems, default=None)
         except ValueError:
             logger.warning(
                 f"Skipped connecting {it_system} IT system . More than one IT system found for {person_uuid=}"
@@ -636,13 +707,16 @@ class OpusDiffImport(object):
             return
         # New it-system account
         if not current:
-            payload = payloads.connect_it_system_to_user(
-                username,
-                it_system_uuid,
-                person_uuid,
-                self.xml_date.strftime("%Y-%m-%d"),
+            payload: CreateItUserPayload | EditItUserPayload = (
+                payloads.connect_it_system_to_user(
+                    username,
+                    it_system_uuid,
+                    person_uuid,
+                    self.xml_date.strftime("%Y-%m-%d"),
+                )
             )
             logger.debug(f"{it_system} account payload: {payload}")
+            # TODO: here
             response = self.helper._mo_post("details/create", payload)
             assert response.status_code == 201
             logger.info(f"Added {it_system} info for {person_uuid}")
@@ -658,6 +732,7 @@ class OpusDiffImport(object):
                 self.xml_date.strftime("%Y-%m-%d"),
             )
             logger.debug(f"{it_system} account payload: {payload}")
+            # TODO: here
             response = self.helper._mo_post("details/edit", payload)
             response.raise_for_status()
             logger.info(f"Changed {it_system} info for {person_uuid}")
@@ -688,7 +763,9 @@ class OpusDiffImport(object):
     def update_manager_status(self, employee_mo_uuid, employee):
         effective_date = self._manager_effective_date(employee).isoformat()
         url = "e/{}/details/manager?at=" + effective_date
-        all_manager_functions = self.helper._mo_lookup(employee_mo_uuid, url)
+        all_manager_functions = cast(
+            list[ManagerFunction], self.helper._mo_lookup(employee_mo_uuid, url)
+        )
         manager_functions = [
             manager_function
             for manager_function in all_manager_functions
@@ -772,6 +849,7 @@ class OpusDiffImport(object):
 
                 logger.debug("Update manager payload: {}".format(payload))
                 if payload is not None:
+                    # TODO: here
                     response = self.helper._mo_post("details/edit", payload)
                     self._assert(response)
             else:  # No existing manager functions
@@ -779,10 +857,11 @@ class OpusDiffImport(object):
                 args["validity"] = self.validity(employee, edit=False)
                 payload = payloads.create_manager(user_key=employee["@id"], **args)
                 logger.debug("Create manager payload: {}".format(payload))
+                # TODO: here
                 response = self.helper._mo_post("details/create", payload)
                 assert response.status_code == 201
 
-    async def update_employee(self, employee):
+    async def update_employee(self, employee) -> None:
         cpr = opus_helpers.read_cpr(employee)
         logger.info("----")
         logger.info("Now updating {}".format(employee.get("@id")))
@@ -798,7 +877,7 @@ class OpusDiffImport(object):
                 "Error in opus-file. No entryDate for this employee. Skipping."
             )
             return
-        mo_user = self.helper.read_user(user_cpr=cpr, use_cache=False)
+        mo_user: User | None = self.helper.read_user(user_cpr=cpr, use_cache=False)
 
         ad_info = {}
         if self.ad_reader is not None:
@@ -831,10 +910,11 @@ class OpusDiffImport(object):
         await self._update_employee_address(employee_mo_uuid, employee)
 
         # Now we have a MO uuid, update engagement:
-        mo_engagements = self.helper.read_user_engagement(
+        # TODO: here
+        mo_engagements: list[Engagement] = self.helper.read_user_engagement(
             employee_mo_uuid, read_all=True
         )
-        user_engagements = filter(
+        user_engagements: Iterator[Engagement] = filter(
             lambda eng: eng["user_key"] == employee["@id"], mo_engagements
         )
         current_mo_eng = None
@@ -851,8 +931,8 @@ class OpusDiffImport(object):
         if current_mo_eng is None:
             self.create_engagement(employee_mo_uuid, employee)
         else:
-            logger.info("Validity for {}: {}".format(employee["@id"], eng["validity"]))
-            self.update_engagement(eng, employee)
+            logger.info("Validity for {}: {}".format(employee["@id"], eng["validity"]))  # type: ignore
+            self.update_engagement(eng, employee)  # type: ignore
 
         try:
             self.update_manager_status(employee_mo_uuid, employee)
@@ -873,26 +953,33 @@ class OpusDiffImport(object):
             end_date = self.xml_date
 
         payload = payloads.terminate_detail(
-            uuid, end_date, detail_type, terminate_from=terminate_from_date
+            uuid,
+            end_date,  # type: ignore
+            detail_type,
+            terminate_from=terminate_from_date,
         )
         logger.debug("Terminate payload: {}".format(payload))
+        # TODO: here
         response = self.helper._mo_post("details/terminate", payload)
         logger.debug("Terminate response: {}".format(response.text))
         self._assert(response)
 
-    def find_unterminated_filtered_units(self, units):
+    def find_unterminated_filtered_units(
+        self, units: Iterable[OpusObject]
+    ) -> Iterator[OpusObject]:
         """Check if units are in MO."""
 
         # Read all active MO org_units
-        mo_units = self.helper.read_ou_root(
+        # TODO: here
+        mo_units: list[UuidObject] = self.helper.read_ou_root(
+            # TODO: here
             org=self.helper.read_organisation(),
         )
-        current_uuids = set(map(itemgetter("uuid"), mo_units))
+        current_uuids: set[str] = set(map(itemgetter("uuid"), mo_units))
         # return the units that are active in os2mo, but should be terminated
-        mo_units = filter(
+        return filter(
             lambda unit: opus_helpers.gen_unit_uuid(unit) in current_uuids, units
         )
-        return mo_units
 
     def handle_filtered_units(self, units, dry_run=False):
         """Rules for handling units that are not imported from opus.
@@ -1003,7 +1090,7 @@ async def import_one(
         dry_run=dry_run,
     )
     await diff.start_import(units, employees, terminated_employees, cancelled_employees)
-    filtered_units = diff.find_unterminated_filtered_units(filtered_units)
+    filtered_units = list(diff.find_unterminated_filtered_units(filtered_units))
 
     diff.handle_filtered_units(filtered_units)
     if rundb_write and not dry_run:
