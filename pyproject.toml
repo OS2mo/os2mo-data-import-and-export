@@ -88,6 +88,12 @@ types-mock = "^5"
 requires = ["poetry-core>=2.0"]
 build-backend = "poetry.core.masonry.api"
 
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+markers = [
+    "integration_test_no_fastramqpi"
+]
+
 [tool.ruff.lint]
 extend-select = ["I"]
 
