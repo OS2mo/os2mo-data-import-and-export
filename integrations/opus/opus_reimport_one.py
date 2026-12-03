@@ -3,12 +3,10 @@ from fastramqpi.ra_utils.load_settings import load_setting
 from more_itertools import first
 from more_itertools import only
 
-# TODO: here
-from os2mo_helpers.mora_helpers import MoraHelper
-
 from integrations.ad_integration import ad_reader
 from integrations.opus import opus_helpers
 from integrations.opus.clear_and_import_opus import import_opus
+from integrations.opus.mora_helper_shim import MoraHelperShim as MoraHelper
 from integrations.opus.mora_helper_shim import User
 from integrations.opus.opus_file_reader import get_opus_filereader
 from tools.data_fixers.remove_from_lora import delete_object_and_orgfuncs
