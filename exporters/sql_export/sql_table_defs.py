@@ -66,6 +66,8 @@ class BaseBruger(Compare):
     cpr = Column(String(250), nullable=True)
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WBruger(Base, BaseBruger):  # type: ignore
@@ -95,6 +97,8 @@ class BaseEnhed(Compare):
     opmærkning_titel = Column(String(250))  # Export title of "org_unit_hierarchy"
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WEnhed(Base, BaseEnhed):  # type: ignore
@@ -124,6 +128,8 @@ class BaseAdresse(Compare):
     synlighed_titel = Column(String(250))
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WAdresse(Base, BaseAdresse):  # type: ignore
@@ -160,6 +166,8 @@ class BaseEngagement(Compare):
     udvidelse_10 = Column(String(250))
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WEngagement(Base, BaseEngagement):  # type: ignore
@@ -183,6 +191,8 @@ class BaseTilknytning(Compare):
     it_forbindelse_uuid = Column(String(36))
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
     primær_boolean = Column(Boolean, nullable=True)
     faglig_organisation = Column(String(250), nullable=True)
 
@@ -205,6 +215,8 @@ class BaseOrlov(Compare):
     engagement_uuid = Column(String(36))
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WOrlov(Base, BaseOrlov):  # type: ignore
@@ -239,6 +251,8 @@ class BaseItForbindelse(Compare):
     primær_boolean = Column(Boolean)
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WItForbindelse(Base, BaseItForbindelse):  # type: ignore
@@ -255,6 +269,8 @@ class BaseItForbindelseEngagement(Compare):
     engagement_uuid = Column(String(36))  # , ForeignKey('engagementer.uuid'))
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WItForbindelseEngagement(Base, BaseItForbindelseEngagement):  # type: ignore
@@ -279,6 +295,8 @@ class BaseLeder(Compare):
     primær_boolean = Column(Boolean, nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WLeder(Base, BaseLeder):  # type: ignore
@@ -296,6 +314,8 @@ class BaseLederAnsvar(Compare):
     lederansvar_titel = Column(String(250), nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WLederAnsvar(Base, BaseLederAnsvar):  # type: ignore
@@ -316,6 +336,8 @@ class BaseKLE(Compare):
     kle_nummer_titel = Column(String(250), nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WKLE(Base, BaseKLE):  # type: ignore
@@ -342,6 +364,8 @@ class BaseEnhedssammenkobling(Compare):
     enhed2_uuid = Column(String(36))  # , ForeignKey('enheder.uuid'))
     startdato = Column(String(10))
     slutdato = Column(String(10))
+    start = Column(DateTime(timezone=True))
+    slut = Column(DateTime(timezone=True), nullable=True)
 
 
 class WEnhedssammenkobling(Base, BaseEnhedssammenkobling):  # type: ignore

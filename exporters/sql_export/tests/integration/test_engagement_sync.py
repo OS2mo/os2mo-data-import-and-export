@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from sql_export.sql_table_defs import Engagement
 
+from .conftest import END_DATETIME
 from .conftest import LAST_DAY
+from .conftest import START_DATETIME
 from .conftest import VALIDITY
 from .conftest import sql_to_dict
 
@@ -123,4 +125,6 @@ async def test_engagement_sync(
         "udvidelse_10": None,
         "startdato": "2020-01-01",
         "slutdato": LAST_DAY,
+        "start": START_DATETIME,
+        "slut": END_DATETIME,
     }

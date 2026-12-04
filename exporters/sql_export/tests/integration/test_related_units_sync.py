@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: Magenta ApS <https://magenta.dk>
 # SPDX-License-Identifier: MPL-2.0
+from datetime import datetime
 from typing import Any
 from typing import Awaitable
 from typing import Callable
@@ -10,6 +11,7 @@ import pytest
 from more_itertools import one
 from sqlalchemy.orm import Session
 
+from sql_export.config import TIMEZONE
 from sql_export.sql_table_defs import Enhedssammenkobling
 
 from .conftest import LAST_DAY
@@ -89,4 +91,6 @@ async def test_related_units_sync(
         "startdato": related_validity["from"],
         # MO ignores the "to" date and always relates units until infinity
         "slutdato": "9999-12-31",
+        "start": datetime(2020, 1, 2, 0, 0, tzinfo=TIMEZONE),
+        "slut": None,
     }
