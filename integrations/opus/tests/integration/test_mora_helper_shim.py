@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import AsyncIterator
 from typing import cast
 from uuid import UUID
@@ -12,6 +13,7 @@ from pydantic import AnyHttpUrl
 from pydantic import parse_obj_as
 
 from integrations.opus.mora_helper_shim import Address
+from integrations.opus.mora_helper_shim import ManagerFunction
 from integrations.opus.mora_helper_shim import MoraHelperShim
 
 # use a module-scoped async event loop, so that we can use module-scoped async
@@ -129,6 +131,43 @@ async def email_address_type(
     return await _create_class(gql_client, _address_type_facet, "email")
 
 
+@pytest.fixture(scope="module")
+async def _manager_type_facet(gql_client: AsyncClientSession) -> UUID:
+    return await _create_facet(gql_client, "manager_type")
+
+
+@pytest.fixture(scope="module")
+async def boss_manager_type(
+    gql_client: AsyncClientSession, _manager_type_facet: UUID
+) -> UUID:
+    return await _create_class(gql_client, _manager_type_facet, "boss")
+
+
+@pytest.fixture(scope="module")
+async def _manager_level_facet(gql_client: AsyncClientSession) -> UUID:
+    return await _create_facet(gql_client, "manager_level")
+
+
+@pytest.fixture(scope="module")
+async def niveau_1_manager_level(
+    gql_client: AsyncClientSession, _manager_level_facet: UUID
+) -> UUID:
+    return await _create_class(gql_client, _manager_level_facet, "Niveau 1")
+
+
+@pytest.fixture(scope="module")
+async def _responsibility_facet(gql_client: AsyncClientSession) -> UUID:
+    return await _create_facet(gql_client, "responsibility")
+
+
+@pytest.fixture(scope="module")
+async def staff_responsibility(
+    gql_client: AsyncClientSession, _responsibility_facet: UUID
+) -> UUID:
+    return await _create_class(gql_client, _responsibility_facet, "staff")
+
+
+@pytest.fixture
 async def create_address(
     gql_client: AsyncClientSession,
     address_type: UUID,
@@ -176,6 +215,44 @@ async def create_employee(gql_client: AsyncClientSession) -> UUID:
     return UUID(res["employee_create"]["uuid"])
 
 
+async def create_manager(
+    gql_client: AsyncClientSession,
+    user_key: str,
+    org_unit: UUID,
+    person: UUID,
+    manager_type: UUID,
+    manager_level: UUID,
+    responsibility: UUID,
+    validity_from: datetime,
+    validity_to: datetime,
+) -> UUID:
+    mutation = gql("""
+        mutation CreateManager($input: ManagerCreateInput!) {
+            manager_create(input: $input) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        mutation,
+        variable_values={
+            "input": {
+                "user_key": user_key,
+                "org_unit": str(org_unit),
+                "person": str(person),
+                "manager_type": str(manager_type),
+                "manager_level": str(manager_level),
+                "responsibility": str(responsibility),
+                "validity": {
+                    "from": validity_from.isoformat(),
+                    "to": validity_to.isoformat(),
+                },
+            }
+        },
+    )
+    return UUID(res["manager_create"]["uuid"])
+
+
 @pytest.mark.integration_test_no_fastramqpi
 async def test_instantiate_with_env_variables(monkeypatch: pytest.MonkeyPatch):
     """Tests whether the auth settings in the MoraHelper shim are read from
@@ -219,3 +296,43 @@ async def test_lookup_employee_address(
     assert address["address_type"]["uuid"] == str(email_address_type)
     assert address["value"] == "gneurshk@example.com"
     assert address["user_key"] == "employee email"
+
+
+@pytest.mark.integration_test_no_fastramqpi
+async def test_lookup_employee_manager_functions(
+    gql_client: AsyncClientSession,
+    helper: MoraHelperShim,
+    org_unit: UUID,
+    boss_manager_type: UUID,
+    niveau_1_manager_level: UUID,
+    staff_responsibility: UUID,
+) -> None:
+    t0 = datetime(year=2020, month=1, day=1)
+    t1 = datetime(year=2030, month=1, day=1)
+    t2 = datetime(year=2040, month=1, day=1)
+    employee_uuid = await create_employee(gql_client)
+    manager_uuid = await create_manager(
+        gql_client,
+        user_key="boss man",
+        org_unit=org_unit,
+        person=employee_uuid,
+        manager_type=boss_manager_type,
+        manager_level=niveau_1_manager_level,
+        responsibility=staff_responsibility,
+        validity_from=t0,
+        validity_to=t2,
+    )
+
+    manager_functions = cast(
+        list[ManagerFunction],
+        helper._mo_lookup(
+            str(employee_uuid), f"e/{{}}/details/manager?at={t1.isoformat()}"
+        ),
+    )
+
+    manager_function = one(manager_functions)
+
+    # TODO: got here
+    print(manager_function)
+
+    assert False

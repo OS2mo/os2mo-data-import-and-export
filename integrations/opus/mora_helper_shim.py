@@ -232,7 +232,7 @@ class MoraHelperShim:
         )
 
     # e/{}/details/address
-    # e/{}/details/manager?at=
+    # e/{}/details/manager?at=  # <--
     def _mo_lookup(self, uuid: str, url: str) -> list[Address] | list[ManagerFunction]:
         return self._helper._mo_lookup(uuid, url)
 
