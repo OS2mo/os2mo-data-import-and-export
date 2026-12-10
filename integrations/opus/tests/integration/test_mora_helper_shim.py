@@ -1,4 +1,5 @@
 from typing import AsyncIterator
+from typing import cast
 from uuid import UUID
 
 import pytest
@@ -10,7 +11,43 @@ from more_itertools import one
 from pydantic import AnyHttpUrl
 from pydantic import parse_obj_as
 
+from integrations.opus.mora_helper_shim import Address
 from integrations.opus.mora_helper_shim import MoraHelperShim
+
+# use a module-scoped async event loop, so that we can use module-scoped async
+# fixture in tests
+pytestmark = pytest.mark.asyncio(loop_scope="module")
+
+
+@pytest.fixture(scope="module")
+def helper() -> MoraHelperShim:
+    settings = load_settings()
+    return MoraHelperShim(
+        hostname=settings["mora.base"],
+        use_cache=False,
+        client_id=settings["client_id"],
+        client_secret=settings["client_secret"],
+        auth_realm=settings["auth_realm"],
+        auth_server=settings["auth_server"],
+    )
+
+
+@pytest.fixture(scope="module")
+async def gql_client() -> AsyncIterator[AsyncClientSession]:
+    """Authenticated GraphQL codegen client for OS2mo."""
+
+    settings = load_settings()
+    url = f"{settings['mora.base']}/graphql/v30"
+
+    client = GraphQLClient(
+        url=url,
+        client_id=settings["client_id"],
+        client_secret=settings["client_secret"],
+        auth_realm=settings["auth_realm"],
+        auth_server=parse_obj_as(AnyHttpUrl, settings["auth_server"]),
+    )
+    async with client as c:
+        yield c
 
 
 async def _create_facet(gql_client: AsyncClientSession, user_key: str) -> UUID:
@@ -38,7 +75,7 @@ async def _create_class(
         mutation CreateClass($facet_uuid: UUID!, $user_key: String!) {
             class_create(
                 input: {
-                    scope: "TEXT"
+                    scope: "TEXT",
                     name: $user_key
                     user_key: $user_key
                     facet_uuid: $facet_uuid
@@ -54,30 +91,6 @@ async def _create_class(
         mutation, variable_values={"facet_uuid": str(facet), "user_key": user_key}
     )
     return UUID(res["class_create"]["uuid"])
-
-
-@pytest.fixture(scope="module")
-def helper() -> MoraHelperShim:
-    settings = load_settings()
-    return MoraHelperShim(hostname=settings["mora.base"], use_cache=False)
-
-
-@pytest.fixture(scope="module")
-async def gql_client() -> AsyncIterator[AsyncClientSession]:
-    """Authenticated GraphQL codegen client for OS2mo."""
-
-    settings = load_settings()
-    url = f"{settings['mora.base']}/graphql/v30"
-
-    client = GraphQLClient(
-        url=url,
-        client_id=settings["client_id"],
-        client_secret=settings["client_secret"],
-        auth_realm=settings["auth_realm"],
-        auth_server=parse_obj_as(AnyHttpUrl, settings["auth_server"]),
-    )
-    async with client as c:
-        yield c
 
 
 @pytest.fixture(scope="module")
@@ -105,26 +118,33 @@ async def org_unit(gql_client: AsyncClientSession) -> UUID:
 
 
 @pytest.fixture(scope="module")
-async def address_types(gql_client: AsyncClientSession) -> dict[str, UUID]:
-    """Creates some common address types."""
+async def _address_type_facet(gql_client: AsyncClientSession) -> UUID:
+    return await _create_facet(gql_client, "address_type")
 
-    facet = await _create_facet(gql_client, "address_type")
-    return {
-        type: await _create_class(gql_client, facet, type) for type in ["email", "dar"]
-    }
+
+@pytest.fixture(scope="module")
+async def email_address_type(
+    gql_client: AsyncClientSession, _address_type_facet: UUID
+) -> UUID:
+    return await _create_class(gql_client, _address_type_facet, "email")
 
 
 async def create_address(
-    gql_client: AsyncClientSession, org_unit: UUID, address_type: UUID, value: str
+    gql_client: AsyncClientSession,
+    address_type: UUID,
+    value: str,
+    person: UUID,
+    user_key: str,
 ) -> UUID:
     mutation = gql("""
-        mutation MyMutation($org_unit: UUID!, $address_type: UUID!, $value: String!) {
+        mutation MyMutation($person: UUID!, $address_type: UUID!, $value: String!, $user_key: String!) {
             address_create(
                 input: {
-                    org_unit: $org_unit
+                    person: $person
                     address_type: $address_type
                     validity: {from: "2000-01-01", to: "2100-01-01"}
                     value: $value
+                    user_key: $user_key
                 }
             ) {
                 uuid
@@ -135,37 +155,48 @@ async def create_address(
     res = await gql_client.execute(
         mutation,
         variable_values={
-            "org_unit": str(org_unit),
+            "person": str(person),
             "address_type": str(address_type),
             "value": value,
+            "user_key": user_key,
         },
     )
     return UUID(res["address_create"]["uuid"])
 
 
-@pytest.mark.parametrize(
-    ["address_type", "address_value"],
-    [
-        ("email", "gneurshk@example.com"),
-        ("dar", "Gneurshkgade 42, 1. th, 0555 Gneurshkby"),
-    ],
-)
+async def create_employee(gql_client: AsyncClientSession) -> UUID:
+    mutation = gql("""
+        mutation CreateEmployee {
+            employee_create(input: {given_name: "Gneurshk", surname: "Gronk"}) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(mutation)
+    return UUID(res["employee_create"]["uuid"])
+
+
 @pytest.mark.integration_test_no_fastramqpi
-async def test_lookup_address(
+async def test_lookup_employee_address(
     gql_client: AsyncClientSession,
     helper: MoraHelperShim,
-    org_unit: UUID,
-    address_types: dict[str, UUID],
-    address_type: str,
-    address_value: str,
+    email_address_type: UUID,
 ) -> None:
-    value_uuid = await create_address(
+    employee_uuid = await create_employee(gql_client)
+    address_uuid = await create_address(
         gql_client,
-        org_unit,
-        address_types[address_type],
-        address_value,
+        address_type=email_address_type,
+        value="gneurshk@example.com",
+        person=employee_uuid,
+        user_key="employee email",
     )
 
-    addresses = helper._mo_lookup(str(value_uuid), "e/{}/details/address")
+    addresses = cast(
+        list[Address], helper._mo_lookup(str(employee_uuid), "e/{}/details/address")
+    )
+
     address = one(addresses)
-    print(address)
+    assert address["uuid"] == str(address_uuid)
+    assert address["address_type"]["uuid"] == str(email_address_type)
+    assert address["value"] == "gneurshk@example.com"
+    assert address["user_key"] == "employee email"
