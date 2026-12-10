@@ -177,6 +177,25 @@ async def create_employee(gql_client: AsyncClientSession) -> UUID:
 
 
 @pytest.mark.integration_test_no_fastramqpi
+async def test_instantiate_with_env_variables(monkeypatch: pytest.MonkeyPatch):
+    """Tests whether the auth settings in the MoraHelper shim are read from
+    environment variables when no overrides are passed as arguments to the constructor."""
+
+    settings = load_settings()
+    monkeypatch.setenv("CLIENT_ID", settings["client_id"])
+    monkeypatch.setenv("CLIENT_SECRET", settings["client_secret"])
+    monkeypatch.setenv("AUTH_SERVER", settings["auth_server"])
+    monkeypatch.setenv("AUTH_REALM", settings["auth_realm"])
+    helper = MoraHelperShim(
+        hostname=settings["mora.base"],
+        use_cache=False,
+    )
+
+    # don't care about the result, as long as the request does not raise
+    _ = helper.read_organisation()
+
+
+@pytest.mark.integration_test_no_fastramqpi
 async def test_lookup_employee_address(
     gql_client: AsyncClientSession,
     helper: MoraHelperShim,
