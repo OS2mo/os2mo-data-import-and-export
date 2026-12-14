@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     plan2learn_variant: Variant
 
     plan2learn_ftpes: Plan2LearnFTPES | None = None
-    file_upload_timeout: float = 60.0
+    file_upload_timeout: float = 180.0
 
     class Config:
         env_nested_delimiter = "__"
