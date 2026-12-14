@@ -154,6 +154,7 @@ class BaseEngagement(Compare):
     stillingsbetegnelse_uuid = Column(String(36))  # , ForeignKey('klasser.uuid'))
     stillingsbetegnelse_titel = Column(String(250), nullable=False)
     primær_boolean = Column(Boolean)
+    eksplicit_leder_uuid = Column(String(36))  # , ForeignKey('ledere.uuid'))
     udvidelse_1 = Column(String(250))
     udvidelse_2 = Column(String(250))
     udvidelse_3 = Column(String(250))

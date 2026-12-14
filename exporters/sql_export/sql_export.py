@@ -391,6 +391,7 @@ class SqlExport:
             stillingsbetegnelse_uuid=job_function_uuid,
             stillingsbetegnelse_titel=job_function_class["title"],
             primærtype_uuid=engagement_info["primary_type"],
+            eksplicit_leder_uuid=engagement_info["explicit_manager"],
             startdato=engagement_info["from_date"],
             slutdato=engagement_info["to_date"],
             start=_parse_datetime(engagement_info["validity"]["from"]),
