@@ -31,6 +31,9 @@ gql_response = {
                         "extension_7": None,
                         "extension_8": None,
                         "extension_9": None,
+                        "explicit_manager": {
+                            "uuid": "5a4ff1b8-3a3d-4c4e-9f43-0d1b2c6f8e11"
+                        },
                         "fraction": None,
                         "is_primary": True,
                         "job_function_uuid": "cf7adae4-22a6-4973-819f-73957eaec265",
@@ -72,6 +75,7 @@ expected = {
             "unit": "1c690f27-35c5-5c02-975a-930e6b524805",
             "primary_type": "0644cd06-b84b-42e0-95fe-ce131c21fbe6",
             "primary_boolean": True,
+            "explicit_manager": "5a4ff1b8-3a3d-4c4e-9f43-0d1b2c6f8e11",
             "validity": {
                 "from": "2000-06-29T00:00:00+02:00",
                 "to": None,

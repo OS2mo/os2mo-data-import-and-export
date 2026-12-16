@@ -672,6 +672,9 @@ class GQLLoraCache:
                                 extension_8
                                 extension_9
                                 extension_10
+                                explicit_manager {
+                                    uuid
+                                }
                                 validity {
                                     from
                                     to
@@ -725,6 +728,9 @@ class GQLLoraCache:
                                 extension_8
                                 extension_9
                                 extension_10
+                                explicit_manager {
+                                    uuid
+                                }
                                 validity {
                                     from
                                     to
@@ -760,6 +766,14 @@ class GQLLoraCache:
                 return {}
             if not self.full_history:
                 obj = align_current(obj)
+
+            for engagement in obj["obj"]:
+                if engagement is None:
+                    continue
+                explicit_manager = engagement.pop("explicit_manager")
+                engagement["explicit_manager"] = (
+                    explicit_manager["uuid"] if explicit_manager else None
+                )
 
             obj = collect_extensions(obj)
             obj = convert_dict(obj, replace_dict=dictionary)
