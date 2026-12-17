@@ -24,6 +24,12 @@ from integrations.opus.mora_helper_shim import CreateEngagementPayload
 from integrations.opus.mora_helper_shim import CreateItUserPayload
 from integrations.opus.mora_helper_shim import CreateManagerPayload
 from integrations.opus.mora_helper_shim import CreateOrgUnitPayload
+from integrations.opus.mora_helper_shim import EditAddressPayload
+from integrations.opus.mora_helper_shim import EditAddressPayloadData
+from integrations.opus.mora_helper_shim import EditEngagementPayload
+from integrations.opus.mora_helper_shim import EditItUserPayload
+from integrations.opus.mora_helper_shim import EditManagerPayload
+from integrations.opus.mora_helper_shim import EditOrgUnitPayload
 from integrations.opus.mora_helper_shim import ManagerFunction
 from integrations.opus.mora_helper_shim import MoraHelperShim
 
@@ -124,7 +130,11 @@ async def org_unit(gql_client: AsyncClientSession, org_unit_type: UUID) -> UUID:
         mutation CreateOrgUnit($org_unit_type: UUID!) {
             org_unit_create(
                 input: {
-                    validity: {from: "2000-01-01", to: "2100-01-01"}
+                    # open-ended validity: the service API validates that the
+                    # validity of anything attached to the unit (engagements,
+                    # managers, sub-units, ...) is contained in the unit's own
+                    # validity, so an open-ended unit allows open-ended details
+                    validity: {from: "2000-01-01", to: null}
                     name: "E Corp"
                     org_unit_type: $org_unit_type
                 }
@@ -942,3 +952,621 @@ async def test_create_org_unit(
             date=from_date, time=time(0, 0, 0), tzinfo=ZoneInfo("Europe/Copenhagen")
         ).isoformat()
     )
+
+
+@pytest.mark.integration_test_no_fastramqpi
+@pytest.mark.parametrize(
+    "to_date,has_visibility",
+    [
+        (date(year=2040, month=1, day=1), False),
+        (date(year=2040, month=1, day=1), True),
+        (None, False),
+        (None, True),
+    ],
+)
+async def test_edit_address(
+    gql_client: AsyncClientSession,
+    helper: MoraHelperShim,
+    email_address_type: UUID,
+    internal_visibility: UUID,
+    to_date: date | None,
+    has_visibility: bool,
+):
+    from_date = date(year=2020, month=1, day=1)
+    employee_uuid = await create_employee(gql_client)
+
+    # set up an address to edit, using a gql mutation
+    create_mutation = gql("""
+        mutation CreateAddress($person: UUID!, $address_type: UUID!) {
+            address_create(
+                input: {
+                    person: $person
+                    address_type: $address_type
+                    validity: {from: "2020-01-01", to: null}
+                    value: "gneurshk@example.com"
+                    user_key: "employee email"
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_mutation,
+        variable_values={
+            "person": str(employee_uuid),
+            "address_type": str(email_address_type),
+        },
+    )
+    address_uuid = UUID(res["address_create"]["uuid"])
+
+    data: EditAddressPayloadData = {
+        "validity": {
+            "from": from_date.isoformat(),
+            "to": to_date.isoformat() if to_date is not None else None,
+        },
+        "value": "gneurshk@gneurshkcorp.example",
+        "address_type": {"uuid": str(email_address_type)},
+    }
+    if has_visibility:
+        data["visibility"] = {"uuid": str(internal_visibility)}
+
+    payload: EditAddressPayload = {
+        "type": "address",
+        "uuid": str(address_uuid),
+        "data": data,
+    }
+
+    response = helper._mo_post("details/edit", payload)
+    response.raise_for_status()
+
+    assert response.status_code == 200
+
+    query = gql("""
+        query GetAddress($uuid: UUID!) {
+            addresses(filter: {uuids: [$uuid]}) {
+                objects {
+                    validities {
+                        address_type_response {
+                            uuid
+                        }
+                        visibility_response {
+                            uuid
+                        }
+                        value
+                        validity {
+                            from
+                            to
+                        }
+                    }
+                }
+            }
+        }
+    """)
+    res = await gql_client.execute(query, variable_values={"uuid": str(address_uuid)})
+    # an edit raises a new registration, so we expect exactly one validity
+    res = one(res["addresses"]["objects"][0]["validities"])
+    assert res["value"] == "gneurshk@gneurshkcorp.example"
+    assert res["address_type_response"]["uuid"] == str(email_address_type)
+    if has_visibility:
+        assert res["visibility_response"]["uuid"] == str(internal_visibility)
+    else:
+        assert res["visibility_response"] is None
+    assert (
+        # while service API takes a naive date, graphql returns an ISO datetime,
+        # defaulting to Europe/Copenhagen
+        res["validity"]["from"]
+        == datetime.combine(
+            date=from_date, time=time(0, 0, 0), tzinfo=ZoneInfo("Europe/Copenhagen")
+        ).isoformat()
+    )
+    # the service API takes an inclusive end date, while graphql returns an
+    # exclusive end datetime, so we only assert whether an end date is set
+    if to_date is not None:
+        assert res["validity"]["to"] is not None
+    else:
+        assert res["validity"]["to"] is None
+
+
+@pytest.mark.integration_test_no_fastramqpi
+@pytest.mark.parametrize("to_date", [date(year=2040, month=1, day=1), None])
+async def test_edit_engagement(
+    gql_client: AsyncClientSession,
+    helper: MoraHelperShim,
+    org_unit: UUID,
+    org_unit_type: UUID,
+    employment_engagement_type: UUID,
+    consultant_job_function: UUID,
+    to_date: date | None,
+):
+    from_date = date(year=2020, month=1, day=1)
+    employee_uuid = await create_employee(gql_client)
+
+    # set up an org unit to move the engagement to, using a gql mutation
+    create_org_unit_mutation = gql("""
+        mutation CreateOrgUnit($parent: UUID!, $org_unit_type: UUID!) {
+            org_unit_create(
+                input: {
+                    parent: $parent
+                    org_unit_type: $org_unit_type
+                    validity: {from: "2000-01-01", to: null}
+                    name: "Gneurshk Corp"
+                    user_key: "5678"
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_org_unit_mutation,
+        variable_values={
+            "parent": str(org_unit),
+            "org_unit_type": str(org_unit_type),
+        },
+    )
+    new_org_unit = UUID(res["org_unit_create"]["uuid"])
+
+    # set up an engagement to edit, using a gql mutation
+    create_mutation = gql("""
+        mutation CreateEngagement(
+            $person: UUID!,
+            $org_unit: UUID!,
+            $engagement_type: UUID!,
+            $job_function: UUID!
+        ) {
+            engagement_create(
+                input: {
+                    person: $person
+                    org_unit: $org_unit
+                    engagement_type: $engagement_type
+                    job_function: $job_function
+                    user_key: "1234"
+                    validity: {from: "2020-01-01", to: null}
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_mutation,
+        variable_values={
+            "person": str(employee_uuid),
+            "org_unit": str(org_unit),
+            "engagement_type": str(employment_engagement_type),
+            "job_function": str(consultant_job_function),
+        },
+    )
+    engagement_uuid = UUID(res["engagement_create"]["uuid"])
+
+    payload: EditEngagementPayload = {
+        "type": "engagement",
+        "uuid": str(engagement_uuid),
+        "data": {
+            "engagement_type": {"uuid": str(employment_engagement_type)},
+            "job_function": {"uuid": str(consultant_job_function)},
+            # the edit moves the engagement to another org unit
+            "org_unit": {"uuid": str(new_org_unit)},
+            "validity": {
+                "from": from_date.isoformat(),
+                "to": to_date.isoformat() if to_date is not None else None,
+            },
+        },
+    }
+
+    response = helper._mo_post("details/edit", payload)
+    response.raise_for_status()
+
+    assert response.status_code == 200
+
+    query = gql("""
+        query GetEngagement($uuid: UUID!) {
+            engagements(filter: {uuids: [$uuid]}) {
+                objects {
+                    validities {
+                        user_key
+                        org_unit_response {
+                            uuid
+                        }
+                        person_response {
+                            uuid
+                        }
+                        job_function_response {
+                            uuid
+                        }
+                        engagement_type_response {
+                            uuid
+                        }
+                        validity {
+                            from
+                            to
+                        }
+                    }
+                }
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        query, variable_values={"uuid": str(engagement_uuid)}
+    )
+    # an edit raises a new registration, so we expect exactly one validity
+    res = one(res["engagements"]["objects"][0]["validities"])
+    assert res["user_key"] == "1234"
+    assert res["org_unit_response"]["uuid"] == str(new_org_unit)
+    assert res["person_response"]["uuid"] == str(employee_uuid)
+    assert res["job_function_response"]["uuid"] == str(consultant_job_function)
+    assert res["engagement_type_response"]["uuid"] == str(employment_engagement_type)
+    assert (
+        # while service API takes a naive date, graphql returns an ISO datetime,
+        # defaulting to Europe/Copenhagen
+        res["validity"]["from"]
+        == datetime.combine(
+            date=from_date, time=time(0, 0, 0), tzinfo=ZoneInfo("Europe/Copenhagen")
+        ).isoformat()
+    )
+    # the service API takes an inclusive end date, while graphql returns an
+    # exclusive end datetime, so we only assert whether an end date is set
+    if to_date is not None:
+        assert res["validity"]["to"] is not None
+    else:
+        assert res["validity"]["to"] is None
+
+
+@pytest.mark.integration_test_no_fastramqpi
+@pytest.mark.parametrize("to_date", [date(year=2040, month=1, day=1), None])
+async def test_edit_it_user(
+    gql_client: AsyncClientSession,
+    helper: MoraHelperShim,
+    opus_itsystem: UUID,
+    to_date: date | None,
+):
+    from_date = date(year=2020, month=1, day=1)
+    employee_uuid = await create_employee(gql_client)
+
+    # set up an it user to edit, using a gql mutation
+    create_mutation = gql("""
+        mutation CreateITUser($person: UUID!, $itsystem: UUID!) {
+            ituser_create(
+                input: {
+                    person: $person
+                    itsystem: $itsystem
+                    user_key: "gneurshk"
+                    validity: {from: "2020-01-01", to: null}
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_mutation,
+        variable_values={
+            "person": str(employee_uuid),
+            "itsystem": str(opus_itsystem),
+        },
+    )
+    ituser_uuid = UUID(res["ituser_create"]["uuid"])
+
+    payload: EditItUserPayload = {
+        "type": "it",
+        "uuid": str(ituser_uuid),
+        "data": {
+            "user_key": "ggronk",
+            "validity": {
+                "from": from_date.isoformat(),
+                "to": to_date.isoformat() if to_date is not None else None,
+            },
+        },
+    }
+
+    response = helper._mo_post("details/edit", payload)
+    response.raise_for_status()
+
+    assert response.status_code == 200
+
+    query = gql("""
+        query GetITUser($uuid: UUID!) {
+            itusers(filter: {uuids: [$uuid]}) {
+                objects {
+                    validities {
+                        user_key
+                        person_response {
+                            uuid
+                        }
+                        itsystem_response {
+                            uuid
+                        }
+                        validity {
+                            from
+                            to
+                        }
+                    }
+                }
+            }
+        }
+    """)
+    res = await gql_client.execute(query, variable_values={"uuid": str(ituser_uuid)})
+    # an edit raises a new registration, so we expect exactly one validity
+    res = one(res["itusers"]["objects"][0]["validities"])
+    assert res["user_key"] == "ggronk"
+    assert res["person_response"]["uuid"] == str(employee_uuid)
+    assert res["itsystem_response"]["uuid"] == str(opus_itsystem)
+    assert (
+        # while service API takes a naive date, graphql returns an ISO datetime,
+        # defaulting to Europe/Copenhagen
+        res["validity"]["from"]
+        == datetime.combine(
+            date=from_date, time=time(0, 0, 0), tzinfo=ZoneInfo("Europe/Copenhagen")
+        ).isoformat()
+    )
+    # the service API takes an inclusive end date, while graphql returns an
+    # exclusive end datetime, so we only assert whether an end date is set
+    if to_date is not None:
+        assert res["validity"]["to"] is not None
+    else:
+        assert res["validity"]["to"] is None
+
+
+@pytest.mark.integration_test_no_fastramqpi
+@pytest.mark.parametrize("to_date", [date(year=2040, month=1, day=1), None])
+async def test_edit_manager(
+    gql_client: AsyncClientSession,
+    helper: MoraHelperShim,
+    org_unit: UUID,
+    org_unit_type: UUID,
+    boss_manager_type: UUID,
+    niveau_1_manager_level: UUID,
+    staff_responsibility: UUID,
+    to_date: date | None,
+):
+    from_date = date(year=2020, month=1, day=1)
+    employee_uuid = await create_employee(gql_client)
+
+    # set up an org unit to move the manager to, using a gql mutation
+    create_org_unit_mutation = gql("""
+        mutation CreateOrgUnit($parent: UUID!, $org_unit_type: UUID!) {
+            org_unit_create(
+                input: {
+                    parent: $parent
+                    org_unit_type: $org_unit_type
+                    validity: {from: "2000-01-01", to: null}
+                    name: "Gneurshk Management"
+                    user_key: "9012"
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_org_unit_mutation,
+        variable_values={
+            "parent": str(org_unit),
+            "org_unit_type": str(org_unit_type),
+        },
+    )
+    new_org_unit = UUID(res["org_unit_create"]["uuid"])
+
+    # set up a manager to edit, using a gql mutation
+    create_mutation = gql("""
+        mutation CreateManager(
+            $person: UUID!,
+            $org_unit: UUID!,
+            $manager_type: UUID!,
+            $manager_level: UUID!,
+            $responsibility: [UUID!]!
+        ) {
+            manager_create(
+                input: {
+                    person: $person
+                    org_unit: $org_unit
+                    manager_type: $manager_type
+                    manager_level: $manager_level
+                    responsibility: $responsibility
+                    user_key: "boss man"
+                    validity: {from: "2020-01-01", to: null}
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_mutation,
+        variable_values={
+            "person": str(employee_uuid),
+            "org_unit": str(org_unit),
+            "manager_type": str(boss_manager_type),
+            "manager_level": str(niveau_1_manager_level),
+            "responsibility": [str(staff_responsibility)],
+        },
+    )
+    manager_uuid = UUID(res["manager_create"]["uuid"])
+
+    payload: EditManagerPayload = {
+        "type": "manager",
+        "uuid": str(manager_uuid),
+        "data": {
+            # the edit moves the manager to another org unit
+            "org_unit": {"uuid": str(new_org_unit)},
+            "person": {"uuid": str(employee_uuid)},
+            "manager_type": {"uuid": str(boss_manager_type)},
+            "manager_level": {"uuid": str(niveau_1_manager_level)},
+            "responsibility": [  # OPUS will never give more than one
+                {"uuid": str(staff_responsibility)}
+            ],
+            "validity": {
+                "from": from_date.isoformat(),
+                "to": to_date.isoformat() if to_date is not None else None,
+            },
+        },
+    }
+
+    response = helper._mo_post("details/edit", payload)
+    response.raise_for_status()
+
+    assert response.status_code == 200
+
+    query = gql("""
+        query GetManager($uuid: UUID!) {
+            managers(filter: {uuids: [$uuid]}) {
+                objects {
+                    validities {
+                        user_key
+                        org_unit_response {
+                            uuid
+                        }
+                        person_response {
+                            uuid
+                        }
+                        manager_type_response {
+                            uuid
+                        }
+                        manager_level_response {
+                            uuid
+                        }
+                        responsibilities_response {
+                            objects {
+                                uuid
+                            }
+                        }
+                        validity {
+                            from
+                            to
+                        }
+                    }
+                }
+            }
+        }
+    """)
+    res = await gql_client.execute(query, variable_values={"uuid": str(manager_uuid)})
+    # an edit raises a new registration, so we expect exactly one validity
+    res = one(res["managers"]["objects"][0]["validities"])
+    assert res["user_key"] == "boss man"
+    assert res["org_unit_response"]["uuid"] == str(new_org_unit)
+    assert res["person_response"]["uuid"] == str(employee_uuid)
+    assert res["manager_type_response"]["uuid"] == str(boss_manager_type)
+    assert res["manager_level_response"]["uuid"] == str(niveau_1_manager_level)
+    assert one(res["responsibilities_response"]["objects"])["uuid"] == str(
+        staff_responsibility
+    )
+    assert (
+        # while service API takes a naive date, graphql returns an ISO datetime,
+        # defaulting to Europe/Copenhagen
+        res["validity"]["from"]
+        == datetime.combine(
+            date=from_date, time=time(0, 0, 0), tzinfo=ZoneInfo("Europe/Copenhagen")
+        ).isoformat()
+    )
+    # the service API takes an inclusive end date, while graphql returns an
+    # exclusive end datetime, so we only assert whether an end date is set
+    if to_date is not None:
+        assert res["validity"]["to"] is not None
+    else:
+        assert res["validity"]["to"] is None
+
+
+@pytest.mark.integration_test_no_fastramqpi
+@pytest.mark.parametrize("to_date", [date(year=2040, month=1, day=1), None])
+async def test_edit_org_unit(
+    gql_client: AsyncClientSession,
+    helper: MoraHelperShim,
+    org_unit: UUID,
+    org_unit_type: UUID,
+    to_date: date | None,
+):
+    from_date = date(year=2020, month=1, day=1)
+
+    # set up an org unit to edit, using a gql mutation
+    create_mutation = gql("""
+        mutation CreateOrgUnit($parent: UUID!, $org_unit_type: UUID!) {
+            org_unit_create(
+                input: {
+                    parent: $parent
+                    org_unit_type: $org_unit_type
+                    validity: {from: "2020-01-01", to: null}
+                    name: "Human Resources"
+                    user_key: "1234"
+                }
+            ) {
+                uuid
+            }
+        }
+    """)
+    res = await gql_client.execute(
+        create_mutation,
+        variable_values={
+            "parent": str(org_unit),
+            "org_unit_type": str(org_unit_type),
+        },
+    )
+    unit_uuid = UUID(res["org_unit_create"]["uuid"])
+
+    # note: for org units the uuid goes inside "data", rather than at the
+    # top level of the payload, unlike the other detail types
+    payload: EditOrgUnitPayload = {
+        "type": "org_unit",
+        "data": {
+            "uuid": str(unit_uuid),
+            "user_key": "1234",
+            "name": "Human Resources Department",
+            "parent": {"uuid": str(org_unit)},
+            "org_unit_type": {"uuid": str(org_unit_type)},
+            "validity": {
+                "from": from_date.isoformat(),
+                "to": to_date.isoformat() if to_date is not None else None,
+            },
+        },
+    }
+
+    response = helper._mo_post("details/edit", payload)
+    response.raise_for_status()
+
+    assert response.status_code == 200
+
+    query = gql("""
+        query GetOrgUnit($uuid: UUID!) {
+            org_units(filter: {uuids: [$uuid]}) {
+                objects {
+                    validities {
+                        uuid
+                        user_key
+                        name
+                        parent_response {
+                            uuid
+                        }
+                        unit_type_response {
+                            uuid
+                        }
+                        validity {
+                            from
+                            to
+                        }
+                    }
+                }
+            }
+        }
+    """)
+    res = await gql_client.execute(query, variable_values={"uuid": str(unit_uuid)})
+    # an edit raises a new registration, so we expect exactly one validity
+    res = one(res["org_units"]["objects"][0]["validities"])
+    assert res["uuid"] == str(unit_uuid)
+    assert res["user_key"] == "1234"
+    assert res["name"] == "Human Resources Department"
+    assert res["parent_response"]["uuid"] == str(org_unit)
+    assert res["unit_type_response"]["uuid"] == str(org_unit_type)
+    assert (
+        # while service API takes a naive date, graphql returns an ISO datetime,
+        # defaulting to Europe/Copenhagen
+        res["validity"]["from"]
+        == datetime.combine(
+            date=from_date, time=time(0, 0, 0), tzinfo=ZoneInfo("Europe/Copenhagen")
+        ).isoformat()
+    )
+    # the service API takes an inclusive end date, while graphql returns an
+    # exclusive end datetime, so we only assert whether an end date is set
+    if to_date is not None:
+        assert res["validity"]["to"] is not None
+    else:
+        assert res["validity"]["to"] is None
