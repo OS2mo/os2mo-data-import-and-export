@@ -82,7 +82,7 @@ sd_changed_at_status(){
 
 imports_ldap_stale_users_cleanup(){
     echo running ldap_stale_users_cleanup
-    curl --no-progress-meter -X POST "localhost:8451/fixup/delete_non_existing_external_ids?dry_run=false"
+    curl --silent --show-error --fail-with-body -X POST "localhost:8451/fixup/delete_non_existing_external_ids?dry_run=false"
     CURL_STATUS=$?
     if [[ ${CURL_STATUS} != 0 ]]; then
         return ${CURL_STATUS}
@@ -101,7 +101,7 @@ imports_test_ad_connectivity_writer(){
 
 imports_sd_changed_at(){
     echo running imports_sd_changed_at
-    curl --no-progress-meter -X POST "http://localhost:8030/trigger"
+    curl --silent --show-error --fail-with-body -X POST "http://localhost:8030/trigger"
     CURL_STATUS=$?
     if [[ ${CURL_STATUS} != 0 ]]; then
         return ${CURL_STATUS}
@@ -149,7 +149,7 @@ imports_ad_sync(){
 
 imports_manager_sync(){
     echo running imports_manager_sync
-    curl -X POST http://localhost:8020/trigger/all || return $?
+    curl --silent --show-error --fail-with-body -X POST "http://localhost:8020/trigger/all" || return $?
 }
 
 
@@ -276,7 +276,7 @@ reports_employee_phonebook_for_frederikshavn(){
 
 reports_safetynet_frederikshavn(){
   echo "Running Frederikshavn Safetynet reports"
-  curl -X POST http://localhost:8060/trigger || return $?
+  curl --silent --show-error --fail-with-body -X POST "http://localhost:8060/trigger" || return $?
 }
 
 reports_csv(){
