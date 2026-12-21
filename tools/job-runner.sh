@@ -149,9 +149,7 @@ imports_ad_sync(){
 
 imports_manager_sync(){
     echo running imports_manager_sync
-    if ! curl -X POST http://localhost:8020/trigger/all; then
-        return $?
-    fi
+    curl -X POST http://localhost:8020/trigger/all || return $?
 }
 
 
@@ -278,9 +276,7 @@ reports_employee_phonebook_for_frederikshavn(){
 
 reports_safetynet_frederikshavn(){
   echo "Running Frederikshavn Safetynet reports"
-  if ! curl -X POST http://localhost:8060/trigger; then
-    return $?
-  fi
+  curl -X POST http://localhost:8060/trigger || return $?
 }
 
 reports_csv(){
