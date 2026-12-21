@@ -1,12 +1,46 @@
+import datetime
+
 from sqlalchemy import Boolean
 from sqlalchemy import Column
 from sqlalchemy import DateTime
 from sqlalchemy import Integer
 from sqlalchemy import String
+from sqlalchemy.engine import Dialect
 from sqlalchemy.ext.declarative import DeclarativeMeta
 from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.types import TypeDecorator
 
 Base: DeclarativeMeta = declarative_base()  # type: ignore
+
+
+class TZDateTime(TypeDecorator[datetime.datetime]):
+    """DateTime which truncates the timezone offset to whole minutes on MSSQL.
+
+    MSSQL's DATETIMEOFFSET only supports offsets in whole minutes, but MO
+    returns timestamps in Europe/Copenhagen, which had an offset of 53 minutes
+    and 28 seconds prior to 1893-04-01[1], e.g. `1800-01-01T00:00:00+00:53:28`.
+
+    [1] `zdump -ivc 1900 Europe/Copenhagen`
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(
+        self, value: datetime.datetime | None, dialect: Dialect
+    ) -> datetime.datetime | None:
+        if dialect.name != "mssql":
+            return value
+        if value is None:
+            return None
+        offset = value.utcoffset()
+        if offset is None:
+            return value
+        return value.replace(
+            tzinfo=datetime.timezone(
+                datetime.timedelta(minutes=offset // datetime.timedelta(minutes=1))
+            )
+        )
 
 
 class Compare:
@@ -66,8 +100,8 @@ class BaseBruger(Compare):
     cpr = Column(String(250), nullable=True)
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WBruger(Base, BaseBruger):  # type: ignore
@@ -97,8 +131,8 @@ class BaseEnhed(Compare):
     opmærkning_titel = Column(String(250))  # Export title of "org_unit_hierarchy"
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WEnhed(Base, BaseEnhed):  # type: ignore
@@ -128,8 +162,8 @@ class BaseAdresse(Compare):
     synlighed_titel = Column(String(250))
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WAdresse(Base, BaseAdresse):  # type: ignore
@@ -167,8 +201,8 @@ class BaseEngagement(Compare):
     udvidelse_10 = Column(String(250))
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WEngagement(Base, BaseEngagement):  # type: ignore
@@ -192,8 +226,8 @@ class BaseTilknytning(Compare):
     it_forbindelse_uuid = Column(String(36))
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
     primær_boolean = Column(Boolean, nullable=True)
     faglig_organisation = Column(String(250), nullable=True)
 
@@ -216,8 +250,8 @@ class BaseOrlov(Compare):
     engagement_uuid = Column(String(36))
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WOrlov(Base, BaseOrlov):  # type: ignore
@@ -252,8 +286,8 @@ class BaseItForbindelse(Compare):
     primær_boolean = Column(Boolean)
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WItForbindelse(Base, BaseItForbindelse):  # type: ignore
@@ -270,8 +304,8 @@ class BaseItForbindelseEngagement(Compare):
     engagement_uuid = Column(String(36))  # , ForeignKey('engagementer.uuid'))
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WItForbindelseEngagement(Base, BaseItForbindelseEngagement):  # type: ignore
@@ -296,8 +330,8 @@ class BaseLeder(Compare):
     primær_boolean = Column(Boolean, nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WLeder(Base, BaseLeder):  # type: ignore
@@ -315,8 +349,8 @@ class BaseLederAnsvar(Compare):
     lederansvar_titel = Column(String(250), nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WLederAnsvar(Base, BaseLederAnsvar):  # type: ignore
@@ -337,8 +371,8 @@ class BaseKLE(Compare):
     kle_nummer_titel = Column(String(250), nullable=False)
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WKLE(Base, BaseKLE):  # type: ignore
@@ -365,8 +399,8 @@ class BaseEnhedssammenkobling(Compare):
     enhed2_uuid = Column(String(36))  # , ForeignKey('enheder.uuid'))
     startdato = Column(String(10))
     slutdato = Column(String(10))
-    start = Column(DateTime(timezone=True))
-    slut = Column(DateTime(timezone=True), nullable=True)
+    start = Column(TZDateTime)
+    slut = Column(TZDateTime, nullable=True)
 
 
 class WEnhedssammenkobling(Base, BaseEnhedssammenkobling):  # type: ignore
